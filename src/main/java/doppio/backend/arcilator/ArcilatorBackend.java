@@ -263,7 +263,8 @@ public final class ArcilatorBackend implements SimulatorBackend, AutoCloseable {
         Path llvmFile = buildDir.resolve("doppio-arcilator-model.ll");
         Path objectFile = buildDir.resolve("doppio-arcilator-model.o");
         Path harnessFile = buildDir.resolve("doppio-arcilator-main.cpp");
-        Path executable = buildDir.resolve("doppio-arcilator");
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        Path executable = buildDir.resolve("doppio-arcilator" + (windows ? ".exe" : ""));
 
         // The --state-file and --emit-llvm options let Java discover offsets
         // and widths and compile the lowered model without an ArcRuntime library.
@@ -556,7 +557,8 @@ public final class ArcilatorBackend implements SimulatorBackend, AutoCloseable {
                     "Arcilator model has no observable output ports; use --observe-ports");
         }
         ModelInfo model = new ModelInfo(name, numStateBytes, initialFn, inputs, outputs);
-        model.executable = buildDir.resolve("doppio-arcilator");
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        model.executable = buildDir.resolve("doppio-arcilator" + (windows ? ".exe" : ""));
         return model;
     }
 
