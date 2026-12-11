@@ -55,6 +55,8 @@ Run the sample suite:
 sbt "runMain doppio.examples.RunExamples"
 ```
 
+### Language and Simulator Support
+
 Run the Verilog accumulator through Verilator from plain Java:
 
 ```sh
@@ -67,18 +69,19 @@ Run the MLIR accumulator through Arcilator from plain Java:
 sbt "runMain doppio.examples.TestArcilatorAccumulator"
 ```
 
-### Arcilator architecture
+Run the VHDL accumulator through NVC from plain Java:
 
-The Arcilator backend exports model state metadata with `--state-file`, lowers
-the MLIR to LLVM IR with `--emit-llvm`, and compiles a small C++ protocol
-driver around the generated model. The driver remains alive as a child process;
-Java sends `read`, `write`, `step`, and `finish` commands, matching the
-`VerilatorBackend` protocol shape. Port metadata remains authoritative in Java
-and is validated against Arcilator's generated input/output state metadata.
+```sh
+sbt "runMain doppio.examples.TestNVCAccumulator"
+```
 
-Each Doppio step drives the clock low, evaluates, drives it high, evaluates,
-and drives it low again. The initial implementation supports one explicitly
-configured clock domain. It does not provide a native VCD trace yet.
+Run all accumulator designs (MLIR, Verilog, VHDL) via all simulators from plain Java:
+
+```sh
+sbt "runMain doppio.examples.TestMultiLanguageAccumulator"
+```
+
+### Feature tests
 
 Run the same accumulator test with a typed Java helper class around the DUT interface:
 
@@ -117,6 +120,37 @@ scripts/extract_verilog_ports.py src/verilog/accumulator.v --format java-wrapper
 ```
 
 The extractor is intentionally lightweight. It handles simple ANSI-style module headers and can emit `VerilatorConfig.input(...)` / `VerilatorConfig.output(...)` entries or a typed Java wrapper class with `InPort` and `OutPort` fields, but it is not a full Verilog parser.
+
+### Arcilator architecture
+
+The Arcilator backend exports model state metadata with `--state-file`, lowers
+the MLIR to LLVM IR with `--emit-llvm`, and compiles a small C++ protocol
+driver around the generated model. The driver remains alive as a child process;
+Java sends `read`, `write`, `step`, and `finish` commands, matching the
+`VerilatorBackend` protocol shape. Port metadata remains authoritative in Java
+and is validated against Arcilator's generated input/output state metadata.
+
+Each Doppio step drives the clock low, evaluates, drives it high, evaluates,
+and drives it low again. The initial implementation supports one explicitly
+configured clock domain. It does not provide a native VCD trace yet.
+
+### NVC architecture
+
+The NVC backend simulates VHDL designs. It generates a VHDL-2008 testbench
+(`doppio_nvc_tb.vhd` in the build directory) that instantiates the DUT, then
+runs `nvc -a` and `nvc -e` once and keeps `nvc -r` alive as a child process.
+The testbench reads the same `read`, `write`, `step`, and `finish` commands as
+the other backend drivers from standard input using `std.textio`.
+
+VHDL is strongly typed, so each port in `NvcConfig` needs its exact width and
+type: `NvcConfig.input("rst")` is a `std_logic`, `NvcConfig.input("din", 8)` is a
+`std_logic_vector(7 downto 0)`, and `NvcConfig.output("dout", 8,
+NvcConfig.VhdlType.UNSIGNED)` is an `unsigned(7 downto 0)`. `SIGNED` ports are
+exchanged as their raw bit pattern. The clock (`clk` by default) must be a
+`std_logic` input and is driven by the backend. Remember that `in` and `out` are VHDL reserved words. Metavalues such as
+`U` and `X` read as 0 bits.
+
+NVC is event driven, so Doppio begins the clock low, read, then writes, then waits 1 ns (to avoid race conditions), then sets the clock to high, then waits 1 ns, then sets the clock to low, and wait 1 ns again. Then Doppio starts the next cycle.
 
 ## Backend Direction
 
@@ -202,6 +236,7 @@ The `doppio` Java package contains the first plain-Java verification framework s
 - `SimulatorBackend` as the boundary for ChiselSim/Verilator integrations
 - `InMemoryBackend` for deterministic examples and framework tests
 - `VerilatorBackend` for running simple Verilog modules from Java
+- `NvcBackend` for running VHDL entities from Java through NVC
 
 Each step follows the same order: observe DUT ports, drive DUT inputs, then advance the clock by one tick. With forked agents, `drive()` and `step()` are barriers across all active agents, so monitors and drivers see the same phase transitions. A passive agent can call `step()` directly after observing; that marks it as having no drives for the current cycle.
 
@@ -241,7 +276,7 @@ Input writes use Scala setter syntax (`rst.value = 1`), and output reads use fie
 
 ## Wide Ports
 
-Use Java `BigInteger` or Scala `BigInt` for ports wider than 64 bits. The in-memory, Verilator, and ChiselSim backends preserve wide values, including snapshots returned by `previousBigInteger`.
+Use Java `BigInteger` or Scala `BigInt` for ports wider than 64 bits. The in-memory, Verilator, NVC, and ChiselSim backends preserve wide values, including snapshots returned by `previousBigInteger`.
 
 ```java
 BigInteger value = BigInteger.ONE.shiftLeft(128).add(BigInteger.valueOf(42));
