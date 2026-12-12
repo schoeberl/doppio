@@ -1,4 +1,4 @@
-.PHONY: compile examples test ports fifo-ports-java accumulator-wrapper-java tinyalu-wrapper-java slides-pdf pdf tinyalu fifo accumulator-interface wide
+.PHONY: compile examples test ports fifo-ports-java accumulator-wrapper-java tinyalu-wrapper-java slides-pdf pdf tinyalu fifo accumulator-interface wide multi-language
 
 compile:
 	sbt compile
@@ -47,3 +47,6 @@ accumulator-scala:
 
 wide:
 	sbt "runMain doppio.examples.TestWideRegister"
+
+multi-language:
+	sbt "runMain doppio.examples.TestMultiLanguageAccumulator"
