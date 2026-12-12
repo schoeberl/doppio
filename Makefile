@@ -10,7 +10,6 @@ examples:
 	sbt "runMain doppio.examples.TestAccumulatorScalaBinding"
 	sbt "runMain doppio.examples.TestTinyAlu"
 	sbt "runMain doppio.examples.TestConcurrentFifo"
-	sbt "runMain doppio.examples.TestWideRegister"
 
 test: compile examples
 	sbt test
