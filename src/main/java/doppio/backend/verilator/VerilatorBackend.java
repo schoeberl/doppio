@@ -144,7 +144,27 @@ public final class VerilatorBackend implements SimulatorBackend, AutoCloseable {
         command.add(config.topFile().toAbsolutePath().normalize().toString());
         command.add(harness.toString());
 
-        Process build = new ProcessBuilder(command)
+        boolean windows = System.getProperty("os.name").startsWith("Windows");
+        Path msys2Bash = Path.of(System.getenv().getOrDefault("MSYS2_ROOT", "C:\\msys64"),
+                "usr", "bin", "bash.exe");
+        ProcessBuilder builder;
+        //In the case that verilator is installed via MSYS2 (common), you need to interface via a perl script rather than an exe
+        if (windows && Files.isRegularFile(msys2Bash)) {
+            // MSYS2 GCC fails to link libstdc++ code built with Verilator's default -Os.
+            command.add(1, "-MAKEFLAGS");
+            command.add(2, "OPT_FAST=-O2 OPT_SLOW=-O2 OPT_GLOBAL=-O2");
+            // The MSYS2 verilator wrapper is a Perl script that needs perl, python3
+            // and make, so run it inside an MSYS2 UCRT64 login shell.
+            String script = command.stream()
+                    .map(arg -> "'" + arg.replace('\\', '/').replace("'", "'\\''") + "'")
+                    .collect(Collectors.joining(" "));
+            builder = new ProcessBuilder(msys2Bash.toString(), "-lc", script);
+            builder.environment().put("MSYSTEM", "UCRT64");
+            builder.environment().put("CHERE_INVOKING", "1");
+        } else {
+            builder = new ProcessBuilder(command);
+        }
+        Process build = builder
                 .directory(buildDir.toFile())
                 .redirectErrorStream(true)
                 .start();
@@ -158,7 +178,7 @@ public final class VerilatorBackend implements SimulatorBackend, AutoCloseable {
             throw new IllegalStateException("Verilator build failed:\n" + output);
         }
 
-        Path executable = objectDir.resolve("V" + config.topModule());
+        Path executable = objectDir.resolve("V" + config.topModule() + (windows ? ".exe" : ""));
         if (!Files.isExecutable(executable)) {
             throw new IllegalStateException("Verilator did not produce executable: " + executable);
         }
@@ -227,6 +247,8 @@ public final class VerilatorBackend implements SimulatorBackend, AutoCloseable {
         source.append("#include <iostream>\n");
         source.append("#include <string>\n\n");
         source.append("static ").append(topClass).append("* top = nullptr;\n\n");
+        // Required on MinGW, where Verilator's weak default is unavailable.
+        source.append("double sc_time_stamp() { return 0; }\n\n");
         appendReadFunction(source);
         appendWriteFunction(source);
         appendMain(source, topClass);
