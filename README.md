@@ -1,7 +1,6 @@
 # Doppio: Open-Source Verification with Java and Scala
 
-This repository investigates how to test and verify digital circuits in Java, a modern, statically typed language.
-Furthermore, we also want Scala bindings.
+This repository investigates how to test and verify digital circuits in Java, a modern, statically typed language. Furthermore, we also want Scala bindings.
 It shall replace the cocotb/PyUVM simulation environment.
 
 The goal is a cocotb-like programming model in Java, with ChiselSim and Verilator as backend simulation machinery.
